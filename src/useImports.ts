@@ -77,7 +77,7 @@ export function useImports(exporting: boolean) {
     if (!selected || active.current || exporting) return;
     active.current = true;
     setError("");
-    setProgress("Checking imported bezels…");
+    setProgress("Matching…");
     try {
       for (const option of options) {
         if (option.id === bezel?.id) continue;
@@ -95,13 +95,7 @@ export function useImports(exporting: boolean) {
           continue;
         }
       }
-      setError(
-        "No matching PSD found. Import a bezel for " +
-          selected.width +
-          " × " +
-          selected.height +
-          " px or switch to a built-in frame.",
-      );
+      setError(`No matching PSD for ${selected.width} × ${selected.height} px.`);
     } finally {
       active.current = false;
       setProgress("");
@@ -111,7 +105,7 @@ export function useImports(exporting: boolean) {
   async function importFiles(input: File[] | DataTransfer) {
     if (active.current || exporting) return;
     active.current = true;
-    setProgress("Reading files…");
+    setProgress("Opening…");
     setError("");
     try {
       const files = Array.isArray(input) ? input : await getFilesFromDataTransfer(input);
@@ -124,22 +118,18 @@ export function useImports(exporting: boolean) {
         setOptions((current) => mergeBezelFileOptions(current, incoming));
         const orientation = selected && selected.width > selected.height ? /landscape/i : /portrait/i;
         const option = incoming.find((f) => orientation.test(f.label)) ?? incoming[0];
-        setProgress("Loading bezel…");
+        setProgress("Opening PSD…");
         try {
           await loadBezel(option);
         } catch {
-          errors.push(
-            "Couldn’t load “" +
-              option.file.name +
-              "”. Choose a bezel PSD from Apple’s Photoshop folder.",
-          );
+          errors.push("Couldn’t load “" + option.file.name + "”. Choose an Apple bezel PSD.");
         }
       }
       if (!images.length && !psds.length) {
         errors.push(
           files.some((f) => /\.dmg$/i.test(f.name))
-            ? "Open the DMG on a Mac, then drop the PSD files from its Photoshop folder here."
-            : "Choose PNG or JPG screenshots, or an Apple bezel PSD.",
+            ? "Open the DMG on a Mac and import the PSDs."
+            : "Choose PNG, JPG or PSD files.",
         );
       }
       let first = true;
@@ -152,10 +142,10 @@ export function useImports(exporting: boolean) {
           if (first) select(shot.id);
           first = false;
         } catch {
-          errors.push("Couldn’t open “" + file.name + "”. Try a different PNG or JPG.");
+          errors.push("Couldn’t open “" + file.name + "”.");
         }
       }
-      setError(errors.join(" "));
+      setError(errors.length > 1 ? errors.length + " files couldn’t be opened." : (errors[0] ?? ""));
     } catch {
       setError("Couldn’t read these files. Try choosing them individually.");
     } finally {
@@ -165,6 +155,7 @@ export function useImports(exporting: boolean) {
   }
 
   const onPaste = useEffectEvent((event: ClipboardEvent) => {
+    if (document.querySelector("dialog[open]")) return;
     const files = Array.from(event.clipboardData?.files ?? []).filter(isScreenshotFile);
     if (files.length) {
       event.preventDefault();

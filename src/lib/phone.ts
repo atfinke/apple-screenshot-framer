@@ -42,8 +42,8 @@ export function drawPhone(
   }
   const landscape = screen.width > screen.height;
   const unit = Math.min(screen.width, screen.height) / 400;
-  const w = Math.min(asset.width, asset.height) / unit;
-  const h = Math.max(asset.width, asset.height) / unit;
+  const w = (landscape ? asset.height : asset.width) / unit;
+  const h = (landscape ? asset.width : asset.height) / unit;
   const inset = Math.min(screen.left, screen.top) / unit;
   const radius = style === "Classic notch" ? 45 : 60;
   const rect = (

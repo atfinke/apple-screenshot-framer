@@ -27,13 +27,18 @@ export function getExportKind(screenshotCount: number): ExportKind {
 
 export function formatExportName(input: FormatExportNameInput): string {
   const base = input.baseName.replace(/\.[^.]+$/, "");
-  const slug = `${base}-${input.frame.name}-${input.frame.color}-${input.frame.width}x${input.frame.height}`
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+  const slug =
+    `${base}-${input.frame.name}-${input.frame.color}-${input.frame.width}x${input.frame.height}`
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
 
-  return `${slug || "mockup"}.${input.extension.replace(/^\./, "")}`;
+  // Keep the name and dimensions, leaving room under 255 bytes for "-4294967295.png".
+  // All slug characters are ASCII, so its length is also its byte count.
+  const stem =
+    slug.length > 240 ? `${slug.slice(0, 120)}-${slug.slice(-119)}`.replace(/-{2,}/g, "-") : slug;
+  return `${stem || "mockup"}.${input.extension.replace(/^\./, "")}`;
 }
 
 export function getUniqueExportName(input: GetUniqueExportNameInput) {

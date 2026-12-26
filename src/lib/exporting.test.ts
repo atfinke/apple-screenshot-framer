@@ -56,4 +56,18 @@ describe("getUniqueExportName", () => {
       "home-iphone-17-pro-silver-1350x2760-2.png",
     );
   });
+
+  it("keeps long duplicate PNG names extractable while preserving dimensions", () => {
+    const screenshot = { name: "a".repeat(247) + ".png" };
+    const usedNames = new Set<string>();
+    const names = Array.from({ length: 12 }, () =>
+      getUniqueExportName({ screenshot, frame, usedNames }),
+    );
+    expect(usedNames.size).toBe(12);
+    expect(names[0]).toMatch(/^a+.*-iphone-17-pro-silver-1350x2760\.png$/);
+    expect(names[11]).toMatch(/-1350x2760-12\.png$/);
+    for (const name of names) {
+      expect(new TextEncoder().encode(name).length).toBeLessThanOrEqual(255);
+    }
+  });
 });

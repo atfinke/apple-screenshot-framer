@@ -1,20 +1,17 @@
 import type { FrameAsset, ScreenshotSize } from "./rendering";
 
-type PsdLayerLike = {
+type PsdBounds = {
   right?: number;
   bottom?: number;
-  name?: string;
   left?: number;
   top?: number;
-  children?: PsdLayerLike[];
   imageData?: ImageData;
-  mask?: {
-    right?: number;
-    bottom?: number;
-    left?: number;
-    top?: number;
-    imageData?: ImageData;
-  };
+};
+
+type PsdLayerLike = PsdBounds & {
+  name?: string;
+  children?: PsdLayerLike[];
+  mask?: PsdBounds;
 };
 
 export type LoadedImage = {
@@ -74,22 +71,39 @@ async function readLayers(file: File, metadataOnly: boolean) {
   return flattenLayers((psd.children ?? []) as PsdLayerLike[]);
 }
 
-// Inspect the mask geometry without decoding full-resolution layer pixels.
+function rect(layer?: PsdBounds) {
+  if (!layer) return;
+  const { left = 0, top = 0, right = left, bottom = top } = layer;
+  const width = layer.imageData?.width ?? right - left;
+  const height = layer.imageData?.height ?? bottom - top;
+  if (width > 0 && height > 0) return { left, top, width, height };
+}
+
+// Use the same geometry for metadata matching and full rendering. Some MacBook
+// PSDs mask the entire document and define the smaller display on a Screen layer.
+function screenBounds(screen?: PsdLayerLike, hardware?: PsdLayerLike) {
+  const screenMask = rect(screen?.mask);
+  if (screenMask) return screenMask;
+  const mask = rect(hardware?.mask);
+  const display = rect(screen);
+  if (!mask || !display) return mask ?? display;
+  const contained =
+    display.left >= mask.left &&
+    display.top >= mask.top &&
+    display.left + display.width <= mask.left + mask.width &&
+    display.top + display.height <= mask.top + mask.height;
+  return contained ? display : mask;
+}
+
 export async function matchesScreen(file: File, size: ScreenshotSize) {
   const layers = await readLayers(file, true);
-  const screen = findScreen(layers);
-  const hardware = findHardware(layers, true);
-  const bounds = screen?.mask ?? hardware?.mask ?? screen;
-  if (!bounds) return false;
-  return (
-    (bounds.right ?? 0) - (bounds.left ?? 0) === size.width &&
-    (bounds.bottom ?? 0) - (bounds.top ?? 0) === size.height
-  );
+  const bounds = screenBounds(findScreen(layers), findHardware(layers, true));
+  return bounds?.width === size.width && bounds.height === size.height;
 }
 
 function findScreen(layers: PsdLayerLike[]) {
   return (
-    layers.find((layer) => /^screen$/i.test(layer.name ?? "")) ??
+    layers.find((layer) => /^screen(?:\s*:|$)/i.test(layer.name ?? "")) ??
     layers.find((layer) => /^placeholder$/i.test(layer.name ?? ""))
   );
 }
@@ -131,65 +145,43 @@ export async function parseFrameFromPsd(file: File): Promise<LoadedFrame> {
   const hwLeft = hardware.left ?? 0;
   const hwTop = hardware.top ?? 0;
 
-  const frameCanvas = document.createElement("canvas");
-  frameCanvas.width = hardware.imageData.width;
-  frameCanvas.height = hardware.imageData.height;
-  const frameContext = frameCanvas.getContext("2d");
-  if (!frameContext) {
-    throw new Error("Canvas 2D context is unavailable");
-  }
-  frameContext.putImageData(hardware.imageData, 0, 0);
-
-  let maskBitmap: ImageBitmap;
-  let screenLeft: number;
-  let screenTop: number;
-  let screenWidth: number;
-  let screenHeight: number;
-
-  if (maskLayer?.imageData) {
-    // Raster-mask path: iPhone/MacBook/iPad/iMac/Studio Display
-    const sourceMask = maskLayer.imageData;
-    const maskCanvas = document.createElement("canvas");
-    maskCanvas.width = sourceMask.width;
-    maskCanvas.height = sourceMask.height;
-    const maskContext = maskCanvas.getContext("2d");
-    if (!maskContext) {
-      throw new Error("Canvas 2D context is unavailable");
-    }
-    const maskData = maskContext.createImageData(sourceMask.width, sourceMask.height);
-    for (let index = 0; index < sourceMask.data.length; index += 4) {
-      const alpha = maskFromHardware ? 255 - sourceMask.data[index] : sourceMask.data[index];
-      maskData.data[index] = 255;
-      maskData.data[index + 1] = 255;
-      maskData.data[index + 2] = 255;
-      maskData.data[index + 3] = alpha;
-    }
-    maskContext.putImageData(maskData, 0, 0);
-    maskBitmap = await createImageBitmap(maskCanvas);
-    screenLeft = (maskLayer.left ?? 0) - hwLeft;
-    screenTop = (maskLayer.top ?? 0) - hwTop;
-    screenWidth = sourceMask.width;
-    screenHeight = sourceMask.height;
-  } else if (screen?.imageData) {
-    // No-mask path: Apple TV — Screen layer position + dimensions define the screen rect.
-    // Composite uses a solid white mask (screenshot fills the rect, no clipping needed).
-    screenLeft = (screen.left ?? 0) - hwLeft;
-    screenTop = (screen.top ?? 0) - hwTop;
-    screenWidth = screen.imageData.width;
-    screenHeight = screen.imageData.height;
-    const maskCanvas = document.createElement("canvas");
-    maskCanvas.width = screenWidth;
-    maskCanvas.height = screenHeight;
-    const maskContext = maskCanvas.getContext("2d");
-    if (!maskContext) {
-      throw new Error("Canvas 2D context is unavailable");
-    }
-    maskContext.fillStyle = "#fff";
-    maskContext.fillRect(0, 0, screenWidth, screenHeight);
-    maskBitmap = await createImageBitmap(maskCanvas);
-  } else {
+  const bounds = screenBounds(screen, hardware);
+  if (!bounds || (!maskLayer?.imageData && !screen?.imageData)) {
     throw new Error("PSD needs a Screen layer or a Hardware layer with a raster mask");
   }
+
+  const frameCanvas = imageDataToCanvas(hardware.imageData);
+  const maskCanvas = document.createElement("canvas");
+  maskCanvas.width = bounds.width;
+  maskCanvas.height = bounds.height;
+  const maskContext = maskCanvas.getContext("2d");
+  if (!maskContext) {
+    throw new Error("Canvas 2D context is unavailable");
+  }
+
+  if (maskLayer?.imageData) {
+    const source = maskLayer.imageData;
+    const x = bounds.left - (maskLayer.left ?? 0);
+    const y = bounds.top - (maskLayer.top ?? 0);
+    const maskData = maskContext.createImageData(bounds.width, bounds.height);
+    maskData.data.fill(255);
+    // Copy only the display area, preserving camera cutouts and antialiased edges.
+    let target = 3;
+    for (let row = 0; row < bounds.height; row++) {
+      let index = ((row + y) * source.width + x) * 4;
+      for (let col = 0; col < bounds.width; col++) {
+        maskData.data[target] = maskFromHardware ? 255 - source.data[index] : source.data[index];
+        index += 4;
+        target += 4;
+      }
+    }
+    maskContext.putImageData(maskData, 0, 0);
+  } else {
+    // Apple TV uses a rectangular Screen without a mask.
+    maskContext.fillStyle = "#fff";
+    maskContext.fillRect(0, 0, bounds.width, bounds.height);
+  }
+  const maskBitmap = await createImageBitmap(maskCanvas);
 
   const [frameBitmap, statusBarBitmap] = await Promise.all([
     createImageBitmap(frameCanvas),
@@ -202,10 +194,10 @@ export async function parseFrameFromPsd(file: File): Promise<LoadedFrame> {
     width: hardware.imageData.width,
     height: hardware.imageData.height,
     screen: {
-      left: screenLeft,
-      top: screenTop,
-      width: screenWidth,
-      height: screenHeight,
+      left: bounds.left - hwLeft,
+      top: bounds.top - hwTop,
+      width: bounds.width,
+      height: bounds.height,
     },
     ...(statusBar?.imageData
       ? {

@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
-  Check,
+  CircleAlert,
   ChevronDown,
-  CloudUpload,
+  ImagePlus,
   Images,
   Layers,
-  LockKeyhole,
   Plus,
   RotateCcw,
   Smartphone,
-  Upload,
   X,
 } from "lucide-react";
 import type { useImports } from "./useImports";
@@ -19,7 +17,7 @@ import {
   DEFAULT_APPLE_BEZEL_SOURCE_ID,
   getAppleBezelSource,
 } from "./lib/frameSources";
-import { styles, finishes, type PhoneStyle } from "./lib/phone";
+import { styles, finishes } from "./lib/phone";
 import { backgrounds, type Appearance, type Device } from "./lib/composition";
 
 type Props = {
@@ -45,39 +43,13 @@ function AppleControls({
   const source = getAppleBezelSource(sourceId);
   const [showSource, toggleSource] = useState(false);
 
+  const downloads = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (showSource) downloads.current?.scrollIntoView({ block: "nearest" });
+  }, [showSource]);
   const screen = device.psd?.asset.screen;
   return (
     <div className="psd">
-      {(!screen || showSource) && (
-        <div className="row">
-          <div className="select">
-            <select
-              aria-label="Apple device"
-              value={sourceId}
-              onChange={(e) => setSourceId(e.target.value)}
-            >
-              {APPLE_BEZEL_SOURCES.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown />
-          </div>
-          <a className="link" href={source.href} target="_blank" rel="noreferrer">
-            {source.directDownload ? "Get DMG" : "Apple"} <ArrowUpRight />
-          </a>
-        </div>
-      )}
-      {!screen && (
-        <>
-          <p>Open Apple’s DMG on a Mac, then choose PSD files from the Photoshop folder.</p>
-          <button disabled={files.busy} className="button" onClick={uploadPsd}>
-            <Upload />
-            Import bezel PSDs
-          </button>
-        </>
-      )}
       {!!files.options.length && (
         <div className="select">
           <select
@@ -102,37 +74,62 @@ function AppleControls({
         </div>
       )}
       {screen && (
-        <div className="row">
-          <p>
-            Required size · {screen.width} × {screen.height} px
-          </p>
-          <button disabled={files.busy} className="link" onClick={uploadPsd}>
-            <Plus />
-            Import
-          </button>
+        <>
+          <div className="row">
+            <p>
+              {screen.width} × {screen.height} px
+            </p>
+            {device.psd?.statusBarImage && (
+              <label className="row">
+                Status bar
+                <input
+                  type="checkbox"
+                  aria-label="Include status bar"
+                  role="switch"
+                  checked={device.statusBar}
+                  onChange={(e) => changeDevice({ statusBar: e.target.checked })}
+                />
+              </label>
+            )}
+          </div>
+          <div className="row">
+            <button disabled={files.busy} className="link" onClick={uploadPsd}>
+              <Plus />
+              Import
+            </button>
+            <button
+              className="link more"
+              onClick={() => toggleSource(!showSource)}
+              aria-expanded={showSource}
+            >
+              {showSource ? "Hide downloads" : "More bezels"}
+              <ChevronDown />
+            </button>
+          </div>
+        </>
+      )}
+      {(!screen || showSource) && (
+        <div className="row downloads" ref={downloads}>
+          <div className="select">
+            <select
+              aria-label="Apple device"
+              value={sourceId}
+              onChange={(e) => setSourceId(e.target.value)}
+            >
+              {APPLE_BEZEL_SOURCES.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown />
+          </div>
+          <a className="link" href={source.href} target="_blank" rel="noreferrer">
+            {source.directDownload ? "Get DMG" : "Apple"} <ArrowUpRight />
+          </a>
         </div>
       )}
-      {device.psd?.statusBarImage && (
-        <label className="row">
-          Include status bar
-          <input
-            type="checkbox"
-            role="switch"
-            checked={device.statusBar}
-            onChange={(e) => changeDevice({ statusBar: e.target.checked })}
-          />
-        </label>
-      )}
-      {screen && (
-        <button
-          className="link more"
-          onClick={() => toggleSource(!showSource)}
-          aria-expanded={showSource}
-        >
-          {showSource ? "Hide downloads" : "Get more Apple bezels"}
-          <ChevronDown />
-        </button>
-      )}
+      {!screen && <p>Open the DMG on a Mac and import PSDs from the Photoshop folder.</p>}
     </div>
   );
 }
@@ -166,6 +163,7 @@ export default function Controls({
       list.scrollTop = top + row.offsetHeight - list.clientHeight;
   }, [selected, panel]);
   const switchPanel = (name: string) => {
+    if (panel === name) return;
     setPanel(name);
     settings.current?.scrollTo(0, 0);
   };
@@ -178,10 +176,10 @@ export default function Controls({
       padding: manualPadding ? padding : next === "Transparent" ? 0 : 14,
     });
   }
-  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+
   return (
     <aside aria-label="Frame settings" inert={focus}>
-      <div className="panels">
+      <div className="panels" data-panel={panel}>
         <button aria-pressed={panel === "shots"} onClick={() => switchPanel("shots")}>
           <Images />
           Screenshots
@@ -199,7 +197,7 @@ export default function Controls({
         <section className="block shots" data-active={panel === "shots"}>
           <h2>
             <Images />
-            Screenshots
+            <span className="section-name">Screenshots</span>
             {!!shots.length && (
               <>
                 <span className="count">{shots.length}</span>
@@ -220,10 +218,21 @@ export default function Controls({
                   <button aria-pressed={selected.id === s.id} onClick={() => files.select(s.id)}>
                     <img src={s.url} alt="" />
                     <span>
-                      <strong>{s.name}</strong>
+                      <strong title={s.name}>
+                        {s.name.length > 20 ? (
+                          <>
+                            <span>{s.name.slice(0, -9)}</span>
+                            {s.name.slice(-9)}
+                          </>
+                        ) : (
+                          <span>{s.name}</span>
+                        )}
+                      </strong>
                       <small>
                         {s.width} × {s.height}
-                        {mismatches.includes(s.id) ? " · Size mismatch" : ""}
+                        {mismatches.includes(s.id) && (
+                          <CircleAlert width={13} aria-label="Size mismatch" />
+                        )}
                       </small>
                     </span>
                   </button>
@@ -239,64 +248,68 @@ export default function Controls({
               ))}
             </div>
           ) : (
-            <button className="drop" disabled={busy} onClick={upload}>
-              <CloudUpload />
+            <button className="drop" disabled={busy} onClick={upload} aria-label="Add screenshots">
+              <ImagePlus />
               <strong className="desktop">
-                Drop screenshots or <span>browse</span>
+                Drop or <span>choose files</span>
               </strong>
-              <strong className="mobile">Choose screenshots</strong>
-              <small className="mobile">Select one or more PNG or JPG files</small>
-              <small className="desktop">
-                PNG, JPG <b>·</b> Paste <kbd>{mac ? "⌘" : "Ctrl"}</kbd>
-                <kbd>V</kbd>
-              </small>
+              <strong className="mobile">Add screenshots</strong>
+              <small>PNG or JPG</small>
             </button>
           )}
-          {!!mismatches.length && (
-            <p className="warning">
-              {shots.length > 1
-                ? "Choose a matching bezel or remove flagged images to export the batch."
-                : "Choose a matching bezel or switch to a built-in frame."}
-            </p>
+          {!!mismatches.length && !mismatches.includes(selected.id) && (
+            <button className="warning" onClick={() => files.select(mismatches[0])}>
+              <CircleAlert />
+              {mismatches.length} {mismatches.length === 1 ? "size mismatch" : "size mismatches"}
+            </button>
           )}
         </section>
         <section className="block framing" data-active={panel === "frame"}>
           <h2>
             <Smartphone />
-            Device frame
+            Frame
           </h2>
-          <div className="tabs">
-            <button aria-pressed={!official} onClick={() => files.setOfficial(false)}>
+          <div className="tabs" data-official={official}>
+            <button
+              aria-pressed={!official}
+              onClick={() => {
+                files.setOfficial(false);
+                files.setError("");
+              }}
+            >
               Built-in
             </button>
             <button aria-pressed={official} onClick={() => files.setOfficial(true)}>
               Apple PSD
             </button>
           </div>
-          {official ? (
-            <AppleControls
-              uploadPsd={uploadPsd}
-              files={files}
-              device={device}
-              changeDevice={changeDevice}
-            />
-          ) : (
-            <>
-              <div className="select phone">
-                <span className={"mini mini" + styles.indexOf(device.style)} />
-                <select
-                  aria-label="Frame style"
-                  value={device.style}
-                  onChange={(e) => changeDevice({ style: e.target.value as PhoneStyle })}
-                >
-                  {styles.map((style) => (
-                    <option key={style}>{style}</option>
+          <div className="frame-options" key={official ? "apple" : "built-in"}>
+            {official ? (
+              <AppleControls
+                uploadPsd={uploadPsd}
+                files={files}
+                device={device}
+                changeDevice={changeDevice}
+              />
+            ) : (
+              <>
+                <div className="styles" role="group" aria-label="Frame style">
+                  {styles.map((style, index) => (
+                    <button
+                      key={style}
+                      type="button"
+                      title={style}
+                      aria-label={style}
+                      aria-pressed={device.style === style}
+                      onClick={() => {
+                        if (device.style !== style) changeDevice({ style });
+                      }}
+                    >
+                      <span className={"mini mini" + index} />
+                    </button>
                   ))}
-                </select>
-                <ChevronDown />
-              </div>
-              {device.style !== "No frame" && (
-                <div className="row finish">
+                </div>
+                <div className="row finish" inert={device.style === "No frame"}>
                   <span>Finish</span>
                   <div className="choices">
                     {finishes.map((f) => (
@@ -305,15 +318,17 @@ export default function Controls({
                         title={f.name}
                         aria-label={f.name}
                         aria-pressed={device.finish === f}
-                        style={{ backgroundColor: f.color }}
-                        onClick={() => changeDevice({ finish: f })}
+                        style={{ "--metal": f.color } as React.CSSProperties}
+                        onClick={() => {
+                          if (device.finish !== f) changeDevice({ finish: f });
+                        }}
                       />
                     ))}
                   </div>
                 </div>
-              )}
-            </>
-          )}
+              </>
+            )}
+          </div>
         </section>
         <section className="block styling" data-active={panel === "canvas"}>
           <h2>
@@ -333,7 +348,7 @@ export default function Controls({
           </h2>
           <div className="row">
             <span>Background</span>
-            <small>{background}</small>
+            {custom && <small>{background}</small>}
           </div>
           <div className="choices palette">
             {backgrounds.map(({ name, colors }) => (
@@ -354,11 +369,7 @@ export default function Controls({
                 }
                 aria-pressed={name === background}
                 onClick={() => changeBackground(name)}
-              >
-                {background === name && colors.length > 0 && (
-                  <Check color={name === "White" ? "#2861ff" : "white"} />
-                )}
-              </button>
+              />
             ))}
             <label
               title="Custom color"
@@ -406,10 +417,6 @@ export default function Controls({
             />
           </label>
         </section>
-      </div>
-      <div className="privacy">
-        <LockKeyhole />
-        Your files stay on this device
       </div>
     </aside>
   );

@@ -13,15 +13,9 @@ export const APPLE_BEZEL_SOURCES: AppleBezelSource[] = [
     directDownload: true,
   },
   {
-    id: "apple-watch-ultra-3-2025",
-    label: "Apple Watch Ultra 3 (2025)",
-    href: "https://devimages-cdn.apple.com/design/resources/download/Bezel-Apple-Watch-Ultra-3-2025.dmg",
-    directDownload: true,
-  },
-  {
-    id: "apple-watch-ultra-2-2024",
-    label: "Apple Watch Ultra 2 (2024)",
-    href: "https://devimages-cdn.apple.com/design/resources/download/Bezel-Apple-Watch-Ultra-2-2024.dmg",
+    id: "apple-watch-ultra-4-2026",
+    label: "Apple Watch Ultra 4 (2026)",
+    href: "https://devimages-cdn.apple.com/design/resources/download/Bezel-Apple-Watch-Ultra-4-2026.dmg",
     directDownload: true,
   },
   {
@@ -55,15 +49,27 @@ export const APPLE_BEZEL_SOURCES: AppleBezelSource[] = [
     directDownload: true,
   },
   {
-    id: "ipad-mini-a17-pro",
-    label: "iPad mini (A17 Pro)",
-    href: "https://devimages-cdn.apple.com/design/resources/download/Bezel-iPad-mini-(A17-Pro).dmg",
+    id: "ipad-mini-a20-pro",
+    label: "iPad mini (A20 Pro)",
+    href: "https://devimages-cdn.apple.com/design/resources/download/Bezel-iPad-mini-(A20-Pro).dmg",
     directDownload: true,
   },
   {
     id: "ipad-pro-m5",
     label: "iPad Pro (M5)",
     href: "https://devimages-cdn.apple.com/design/resources/download/Bezel-iPad-Pro-(M5).dmg",
+    directDownload: true,
+  },
+  {
+    id: "iphone-18",
+    label: "iPhone 18",
+    href: "https://devimages-cdn.apple.com/design/resources/download/Bezel-iPhone-18.dmg",
+    directDownload: true,
+  },
+  {
+    id: "iphone-duo",
+    label: "iPhone Duo",
+    href: "https://devimages-cdn.apple.com/design/resources/download/Bezel-iPhone-Duo.dmg",
     directDownload: true,
   },
   {
@@ -82,6 +88,12 @@ export const APPLE_BEZEL_SOURCES: AppleBezelSource[] = [
     id: "macbook-air-m5",
     label: "MacBook Air M5",
     href: "https://devimages-cdn.apple.com/design/resources/download/Bezel-MacBook-Air-M5.dmg",
+    directDownload: true,
+  },
+  {
+    id: "macbook-pro-proled-xdr",
+    label: "MacBook Pro (ProLED XDR)",
+    href: "https://devimages-cdn.apple.com/design/resources/download/Bezel-MacBook-Pro-PROLED-XDR-Display.dmg",
     directDownload: true,
   },
   {

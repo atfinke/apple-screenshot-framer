@@ -4,25 +4,6 @@ export type BezelFileOption = {
   file: File;
 };
 
-type FileSystemEntryLike = {
-  isDirectory: boolean;
-  isFile: boolean;
-  name: string;
-};
-
-type FileSystemFileEntryLike = FileSystemEntryLike & {
-  file: (success: (file: File) => void, failure?: (error: DOMException) => void) => void;
-};
-
-type FileSystemDirectoryEntryLike = FileSystemEntryLike & {
-  createReader: () => {
-    readEntries: (
-      success: (entries: FileSystemEntryLike[]) => void,
-      failure?: (error: DOMException) => void,
-    ) => void;
-  };
-};
-
 export function isScreenshotFile(file: File) {
   if (file.type === "image/png" || file.type === "image/jpeg") return true;
   const lower = file.name.toLowerCase();
@@ -71,50 +52,52 @@ function formatBezelFileLabel(path: string) {
 }
 
 export async function getFilesFromDataTransfer(dataTransfer: DataTransfer) {
-  const entries: FileSystemEntryLike[] = [];
-  for (const item of Array.from(dataTransfer.items)) {
-    const entry = (
-      item as DataTransferItem & {
-        webkitGetAsEntry?: () => unknown;
-      }
-    ).webkitGetAsEntry?.() as FileSystemEntryLike | null | undefined;
-    if (entry) {
-      entries.push(entry);
-    }
-  }
+  // WebKit can expose a valid File whose filesystem entry has no readable path.
+  // Only directory drops require traversing the filesystem.
+  const entries = Array.from(dataTransfer.items)
+    .filter((item) => item.kind === "file")
+    .map((item) => ({ item, entry: item.webkitGetAsEntry?.() }));
 
-  if (!entries.length) {
+  if (!entries.some(({ entry }) => entry?.isDirectory)) {
     return Array.from(dataTransfer.files);
   }
 
-  const nestedFiles = await Promise.all(entries.map((entry) => readDroppedEntry(entry)));
+  // Capture top-level files synchronously while the drag data store is readable.
+  const nestedFiles = await Promise.all(
+    entries.map(({ item, entry }) => {
+      if (entry?.isDirectory) return readDroppedEntry(entry);
+      const file = item.getAsFile();
+      if (!file && entry) return readDroppedEntry(entry);
+      return Promise.resolve(file ? [file] : []);
+    }),
+  );
   return nestedFiles.flat();
 }
 
-async function readDroppedEntry(entry: FileSystemEntryLike): Promise<File[]> {
+async function readDroppedEntry(entry: FileSystemEntry): Promise<File[]> {
   if (entry.isFile) {
-    return [await readDroppedFile(entry as FileSystemFileEntryLike)];
+    return [await readDroppedFile(entry as FileSystemFileEntry)];
   }
 
   if (!entry.isDirectory) {
     return [];
   }
 
-  const children = await readDroppedDirectory(entry as FileSystemDirectoryEntryLike);
+  const children = await readDroppedDirectory(entry as FileSystemDirectoryEntry);
   const nestedFiles = await Promise.all(children.map((child) => readDroppedEntry(child)));
   return nestedFiles.flat();
 }
 
-function readDroppedFile(entry: FileSystemFileEntryLike) {
+function readDroppedFile(entry: FileSystemFileEntry) {
   const { promise, resolve, reject } = Promise.withResolvers<File>();
   entry.file(resolve, reject);
   return promise;
 }
 
-function readDroppedDirectory(entry: FileSystemDirectoryEntryLike) {
+function readDroppedDirectory(entry: FileSystemDirectoryEntry) {
   const reader = entry.createReader();
-  const entries: FileSystemEntryLike[] = [];
-  const { promise, resolve, reject } = Promise.withResolvers<FileSystemEntryLike[]>();
+  const entries: FileSystemEntry[] = [];
+  const { promise, resolve, reject } = Promise.withResolvers<FileSystemEntry[]>();
 
   function readNextBatch() {
     reader.readEntries((batch) => {
