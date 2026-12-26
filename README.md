@@ -15,10 +15,12 @@ Frame screenshots in your browser and export full-resolution PNGs. You can start
 
 ## Use Apple's bezels
 
-1. Under **Frame**, choose **Apple PSD**, select a device, then click **Get DMG**.
-2. Open the disk image on a Mac. Import the PSD files or drop the Photoshop folder into the editor. You can also import an existing PSD on another device.
+1. Under **Frame**, choose **Apple PSD**. The picker suggests a model using the screenshot dimensions. Several models share a resolution, so check the selection before clicking **Get DMG**.
+2. Open the disk image on a Mac. Import the PSD files or drop the Photoshop folder into the editor. One download can include multiple devices. The editor prefers the selected model and screenshot orientation when opening a folder. You can also import an existing PSD on another device.
 3. Pick a bezel whose screen size matches your screenshot exactly. If several PSDs are loaded, **Find matching bezel** checks them for the selected image. You can switch frames without losing screenshots. Every screenshot must match the active bezel to export the batch.
 4. Enable **Status bar** if the PSD provides one. With the default canvas settings, the output uses the original hardware layer dimensions.
+
+For iPhone Duo, use a fully open inner screen or an outer screen PSD. The editor skips partially open templates that require perspective effects.
 
 The built-in frames are drawn with Canvas. Apple bezel files are supplied by the user. The sample lock screen uses an original AI-generated illustration of Mount Fuji.
 

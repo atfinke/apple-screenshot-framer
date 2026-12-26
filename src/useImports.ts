@@ -14,6 +14,7 @@ import {
   type LoadedFrame,
   type ScreenshotItem,
 } from "./lib/images";
+import { isAngledDuo, preferredBezel } from "./lib/frameSources";
 
 function closeShot(item: ScreenshotItem) {
   URL.revokeObjectURL(item.url);
@@ -31,6 +32,7 @@ export function useImports(exporting: boolean) {
   const [selectedId, select] = useState("");
   const [options, setOptions] = useState<BezelFileOption[]>([]);
   const [bezel, setBezel] = useState<{ frame: LoadedFrame; id: string } | null>(null);
+  const [sourceId, setSourceId] = useState("");
   const [official, setOfficial] = useState(false);
   const [error, setError] = useState("");
   const [progress, setProgress] = useState("");
@@ -79,7 +81,10 @@ export function useImports(exporting: boolean) {
     setError("");
     setProgress("Matching…");
     try {
-      for (const option of options) {
+      // Check the chosen model first when several devices share a resolution.
+      const preferred = preferredBezel(options, sourceId, selected);
+      const candidates = preferred ? [preferred, ...options.filter((o) => o !== preferred)] : options;
+      for (const option of candidates) {
         if (option.id === bezel?.id) continue;
         try {
           const known = frames.current.get(option.id)?.asset.screen;
@@ -109,40 +114,45 @@ export function useImports(exporting: boolean) {
     setError("");
     try {
       const files = Array.isArray(input) ? input : await getFilesFromDataTransfer(input);
-      const psds = files.filter(isPsdFile).map(makeBezelFileOption);
+      const psds = files
+        .filter((file) => isPsdFile(file) && !isAngledDuo(file.name))
+        .map(makeBezelFileOption);
       const images = files.filter(isScreenshotFile);
       const errors: string[] = [];
-      if (psds.length) {
-        setOfficial(true);
-        const incoming = mergeBezelFileOptions([], psds);
-        setOptions((current) => mergeBezelFileOptions(current, incoming));
-        const orientation = selected && selected.width > selected.height ? /landscape/i : /portrait/i;
-        const option = incoming.find((f) => orientation.test(f.label)) ?? incoming[0];
-        setProgress("Opening PSD…");
-        try {
-          await loadBezel(option);
-        } catch {
-          errors.push("Couldn’t load “" + option.file.name + "”. Choose an Apple bezel PSD.");
-        }
-      }
-      if (!images.length && !psds.length) {
+      if (!psds.length && files.some((f) => isPsdFile(f) && isAngledDuo(f.name))) {
+        errors.push("Choose a fully open or closed iPhone Duo PSD.");
+      } else if (!images.length && !psds.length) {
         errors.push(
           files.some((f) => /\.dmg$/i.test(f.name))
             ? "Open the DMG on a Mac and import the PSDs."
             : "Choose PNG, JPG or PSD files.",
         );
       }
-      let first = true;
+      let firstShot: ScreenshotItem | undefined;
       for (const [index, file] of images.entries()) {
         setProgress("Adding " + (index + 1) + " of " + images.length + "…");
         try {
           const shot = await loadBitmapFromFile(file);
           bitmaps.current.add(shot);
           setShots((current) => [...current, shot]);
-          if (first) select(shot.id);
-          first = false;
+          if (!firstShot) {
+            firstShot = shot;
+            select(shot.id);
+          }
         } catch {
           errors.push("Couldn’t open “" + file.name + "”.");
+        }
+      }
+      if (psds.length) {
+        setOfficial(true);
+        const incoming = mergeBezelFileOptions([], psds);
+        setOptions((current) => mergeBezelFileOptions(current, incoming));
+        const option = preferredBezel(incoming, sourceId, firstShot ?? selected);
+        setProgress("Opening PSD…");
+        try {
+          await loadBezel(option);
+        } catch {
+          errors.push("Couldn’t load “" + option.file.name + "”. Choose an Apple bezel PSD.");
         }
       }
       setError(errors.length > 1 ? errors.length + " files couldn’t be opened." : (errors[0] ?? ""));
@@ -176,6 +186,8 @@ export function useImports(exporting: boolean) {
     bezel,
     official,
     setOfficial,
+    sourceId,
+    setSourceId,
     importFiles,
     findMatch,
     progress,

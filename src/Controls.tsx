@@ -12,11 +12,7 @@ import {
   X,
 } from "lucide-react";
 import type { useImports } from "./useImports";
-import {
-  APPLE_BEZEL_SOURCES,
-  DEFAULT_APPLE_BEZEL_SOURCE_ID,
-  getAppleBezelSource,
-} from "./lib/frameSources";
+import { APPLE_BEZEL_GROUPS, otherDevices, getAppleBezelSource } from "./lib/frameSources";
 import { styles, finishes } from "./lib/phone";
 import { backgrounds, type Appearance, type Device } from "./lib/composition";
 
@@ -39,8 +35,7 @@ function AppleControls({
   changeDevice,
   uploadPsd,
 }: Pick<Props, "files" | "device" | "changeDevice" | "uploadPsd">) {
-  const [sourceId, setSourceId] = useState(DEFAULT_APPLE_BEZEL_SOURCE_ID);
-  const source = getAppleBezelSource(sourceId);
+  const source = getAppleBezelSource(files.sourceId, files.selected);
   const [showSource, toggleSource] = useState(false);
 
   const downloads = useRef<HTMLDivElement>(null);
@@ -113,19 +108,25 @@ function AppleControls({
           <div className="select">
             <select
               aria-label="Apple device"
-              value={sourceId}
-              onChange={(e) => setSourceId(e.target.value)}
+              title={source.label}
+              value={source.id}
+              onChange={(e) => files.setSourceId(e.target.value)}
             >
-              {APPLE_BEZEL_SOURCES.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
+              {APPLE_BEZEL_GROUPS.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.models.map((model) => (
+                    <option key={model.id} value={model.id}>
+                      {model.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
+              <option value={otherDevices.id}>{otherDevices.label}</option>
             </select>
             <ChevronDown />
           </div>
           <a className="link" href={source.href} target="_blank" rel="noreferrer">
-            {source.directDownload ? "Get DMG" : "Apple"} <ArrowUpRight />
+            {source.id === otherDevices.id ? "Apple" : "Get DMG"} <ArrowUpRight />
           </a>
         </div>
       )}
