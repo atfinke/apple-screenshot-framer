@@ -115,6 +115,7 @@ export function renderExactFrameToCanvas(canvas: HTMLCanvasElement, scene: Exact
     scene.frame.screen.height,
   );
   ctx.drawImage(clippedScreenshot, scene.frame.screen.left, scene.frame.screen.top);
+  clippedScreenshot.width = 0;
 
   if (scene.includeStatusBar && scene.statusBarImage && scene.frame.statusBar) {
     ctx.drawImage(

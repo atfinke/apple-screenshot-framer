@@ -1,10 +1,3 @@
-export type FrameSetupStep = {
-  id: "download-apple" | "import-bezels";
-  title: string;
-  description?: string;
-  actionLabel: string;
-};
-
 export type AppleBezelSource = {
   id: string;
   label: string;
@@ -120,18 +113,3 @@ export function getAppleBezelSource(id: string) {
     APPLE_BEZEL_SOURCES[0]
   );
 }
-
-export const FRAME_SETUP_STEPS: FrameSetupStep[] = [
-  {
-    id: "download-apple",
-    title: "Download Apple Bezels",
-    description:
-      "Apple does not let us distribute bezels so you need to provide them.",
-    actionLabel: "Download from Apple",
-  },
-  {
-    id: "import-bezels",
-    title: "Configure Bezels",
-    actionLabel: "Import Bezel PSDs",
-  },
-];

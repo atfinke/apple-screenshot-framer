@@ -1,0 +1,416 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  CloudUpload,
+  Images,
+  Layers,
+  LockKeyhole,
+  Plus,
+  RotateCcw,
+  Smartphone,
+  Upload,
+  X,
+} from "lucide-react";
+import type { useImports } from "./useImports";
+import {
+  APPLE_BEZEL_SOURCES,
+  DEFAULT_APPLE_BEZEL_SOURCE_ID,
+  getAppleBezelSource,
+} from "./lib/frameSources";
+import { styles, finishes, type PhoneStyle } from "./lib/phone";
+import { backgrounds, type Appearance, type Device } from "./lib/composition";
+
+type Props = {
+  focus: boolean;
+  uploadPsd: () => void;
+  files: ReturnType<typeof useImports>;
+  device: Device;
+  changeDevice: (update: Partial<Omit<Device, "psd">>) => void;
+  appearance: Appearance;
+  setAppearance: (value: Appearance) => void;
+  reset: () => void;
+  upload: () => void;
+  mismatches: string[];
+};
+
+function AppleControls({
+  files,
+  device,
+  changeDevice,
+  uploadPsd,
+}: Pick<Props, "files" | "device" | "changeDevice" | "uploadPsd">) {
+  const [sourceId, setSourceId] = useState(DEFAULT_APPLE_BEZEL_SOURCE_ID);
+  const source = getAppleBezelSource(sourceId);
+  const [showSource, toggleSource] = useState(false);
+
+  const screen = device.psd?.asset.screen;
+  return (
+    <div className="psd">
+      {(!screen || showSource) && (
+        <div className="row">
+          <div className="select">
+            <select
+              aria-label="Apple device"
+              value={sourceId}
+              onChange={(e) => setSourceId(e.target.value)}
+            >
+              {APPLE_BEZEL_SOURCES.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown />
+          </div>
+          <a className="link" href={source.href} target="_blank" rel="noreferrer">
+            {source.directDownload ? "Get DMG" : "Apple"} <ArrowUpRight />
+          </a>
+        </div>
+      )}
+      {!screen && (
+        <>
+          <p>Open Apple’s DMG on a Mac, then choose PSD files from the Photoshop folder.</p>
+          <button disabled={files.busy} className="button" onClick={uploadPsd}>
+            <Upload />
+            Import bezel PSDs
+          </button>
+        </>
+      )}
+      {!!files.options.length && (
+        <div className="select">
+          <select
+            aria-label="Imported bezel"
+            disabled={files.busy}
+            value={files.bezel?.id ?? ""}
+            onChange={(e) => {
+              const selected = files.options.find((o) => o.id === e.target.value);
+              if (selected) void files.importFiles([selected.file]);
+            }}
+          >
+            <option disabled value="">
+              Select a PSD
+            </option>
+            {files.options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown />
+        </div>
+      )}
+      {screen && (
+        <div className="row">
+          <p>
+            Required size · {screen.width} × {screen.height} px
+          </p>
+          <button disabled={files.busy} className="link" onClick={uploadPsd}>
+            <Plus />
+            Import
+          </button>
+        </div>
+      )}
+      {device.psd?.statusBarImage && (
+        <label className="row">
+          Include status bar
+          <input
+            type="checkbox"
+            role="switch"
+            checked={device.statusBar}
+            onChange={(e) => changeDevice({ statusBar: e.target.checked })}
+          />
+        </label>
+      )}
+      {screen && (
+        <button
+          className="link more"
+          onClick={() => toggleSource(!showSource)}
+          aria-expanded={showSource}
+        >
+          {showSource ? "Hide downloads" : "Get more Apple bezels"}
+          <ChevronDown />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export default function Controls({
+  uploadPsd,
+  focus,
+  files,
+  device,
+  changeDevice,
+  appearance,
+  setAppearance,
+  reset,
+  upload,
+  mismatches,
+}: Props) {
+  const { shots, selected, official, busy } = files;
+  const { padding, background, shadow } = appearance;
+  const custom = background.startsWith("#");
+  const [panel, setPanel] = useState("shots");
+  const [customColor, setCustomColor] = useState("#3b67ff");
+  const settings = useRef<HTMLDivElement>(null);
+  const currentRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = currentRow.current;
+    const list = row?.parentElement;
+    if (!row || !list) return;
+    const top = row.offsetTop;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + row.offsetHeight > list.scrollTop + list.clientHeight)
+      list.scrollTop = top + row.offsetHeight - list.clientHeight;
+  }, [selected, panel]);
+  const switchPanel = (name: string) => {
+    setPanel(name);
+    settings.current?.scrollTo(0, 0);
+  };
+  const [manualPadding, setManualPadding] = useState(false);
+  function changeBackground(next: string) {
+    // Start a colored backdrop with breathing room and respect manual adjustments.
+    setAppearance({
+      ...appearance,
+      background: next,
+      padding: manualPadding ? padding : next === "Transparent" ? 0 : 14,
+    });
+  }
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  return (
+    <aside aria-label="Frame settings" inert={focus}>
+      <div className="panels">
+        <button aria-pressed={panel === "shots"} onClick={() => switchPanel("shots")}>
+          <Images />
+          Screenshots
+        </button>
+        <button aria-pressed={panel === "frame"} onClick={() => switchPanel("frame")}>
+          <Smartphone />
+          Frame
+        </button>
+        <button aria-pressed={panel === "canvas"} onClick={() => switchPanel("canvas")}>
+          <Layers />
+          Canvas
+        </button>
+      </div>
+      <div className="settings" ref={settings}>
+        <section className="block shots" data-active={panel === "shots"}>
+          <h2>
+            <Images />
+            Screenshots
+            {!!shots.length && (
+              <>
+                <span className="count">{shots.length}</span>
+                <button className="link end" onClick={upload} disabled={busy}>
+                  <Plus /> Add
+                </button>
+              </>
+            )}
+          </h2>
+          {shots.length ? (
+            <div className="list" aria-label="Imported screenshots">
+              {shots.map((s) => (
+                <div
+                  key={s.id}
+                  ref={selected.id === s.id ? currentRow : null}
+                  className={"file" + (mismatches.includes(s.id) ? " invalid" : "")}
+                >
+                  <button aria-pressed={selected.id === s.id} onClick={() => files.select(s.id)}>
+                    <img src={s.url} alt="" />
+                    <span>
+                      <strong>{s.name}</strong>
+                      <small>
+                        {s.width} × {s.height}
+                        {mismatches.includes(s.id) ? " · Size mismatch" : ""}
+                      </small>
+                    </span>
+                  </button>
+                  <button
+                    className="icon"
+                    disabled={busy}
+                    aria-label={"Remove " + s.name}
+                    onClick={() => files.remove([s])}
+                  >
+                    <X />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <button className="drop" disabled={busy} onClick={upload}>
+              <CloudUpload />
+              <strong className="desktop">
+                Drop screenshots or <span>browse</span>
+              </strong>
+              <strong className="mobile">Choose screenshots</strong>
+              <small className="mobile">Select one or more PNG or JPG files</small>
+              <small className="desktop">
+                PNG, JPG <b>·</b> Paste <kbd>{mac ? "⌘" : "Ctrl"}</kbd>
+                <kbd>V</kbd>
+              </small>
+            </button>
+          )}
+          {!!mismatches.length && (
+            <p className="warning">
+              {shots.length > 1
+                ? "Choose a matching bezel or remove flagged images to export the batch."
+                : "Choose a matching bezel or switch to a built-in frame."}
+            </p>
+          )}
+        </section>
+        <section className="block framing" data-active={panel === "frame"}>
+          <h2>
+            <Smartphone />
+            Device frame
+          </h2>
+          <div className="tabs">
+            <button aria-pressed={!official} onClick={() => files.setOfficial(false)}>
+              Built-in
+            </button>
+            <button aria-pressed={official} onClick={() => files.setOfficial(true)}>
+              Apple PSD
+            </button>
+          </div>
+          {official ? (
+            <AppleControls
+              uploadPsd={uploadPsd}
+              files={files}
+              device={device}
+              changeDevice={changeDevice}
+            />
+          ) : (
+            <>
+              <div className="select phone">
+                <span className={"mini mini" + styles.indexOf(device.style)} />
+                <select
+                  aria-label="Frame style"
+                  value={device.style}
+                  onChange={(e) => changeDevice({ style: e.target.value as PhoneStyle })}
+                >
+                  {styles.map((style) => (
+                    <option key={style}>{style}</option>
+                  ))}
+                </select>
+                <ChevronDown />
+              </div>
+              {device.style !== "No frame" && (
+                <div className="row finish">
+                  <span>Finish</span>
+                  <div className="choices">
+                    {finishes.map((f) => (
+                      <button
+                        key={f.name}
+                        title={f.name}
+                        aria-label={f.name}
+                        aria-pressed={device.finish === f}
+                        style={{ backgroundColor: f.color }}
+                        onClick={() => changeDevice({ finish: f })}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+        <section className="block styling" data-active={panel === "canvas"}>
+          <h2>
+            <Layers />
+            Canvas
+            <button
+              className="icon end"
+              title="Reset canvas"
+              aria-label="Reset canvas"
+              onClick={() => {
+                setManualPadding(false);
+                reset();
+              }}
+            >
+              <RotateCcw />
+            </button>
+          </h2>
+          <div className="row">
+            <span>Background</span>
+            <small>{background}</small>
+          </div>
+          <div className="choices palette">
+            {backgrounds.map(({ name, colors }) => (
+              <button
+                key={name}
+                title={name}
+                aria-label={name}
+                className={colors.length ? "" : "checker"}
+                style={
+                  colors.length
+                    ? {
+                        background:
+                          colors.length === 1
+                            ? colors[0]
+                            : "linear-gradient(140deg," + colors.join(",") + ")",
+                      }
+                    : {}
+                }
+                aria-pressed={name === background}
+                onClick={() => changeBackground(name)}
+              >
+                {background === name && colors.length > 0 && (
+                  <Check color={name === "White" ? "#2861ff" : "white"} />
+                )}
+              </button>
+            ))}
+            <label
+              title="Custom color"
+              className="custom"
+              data-active={custom}
+              style={custom ? { background } : undefined}
+            >
+              <input
+                type="color"
+                aria-label="Custom color"
+                value={customColor}
+                onChange={(e) => {
+                  setCustomColor(e.target.value);
+                  changeBackground(e.target.value);
+                }}
+              />
+              <Plus />
+            </label>
+          </div>
+          <label className="padding">
+            <span className="row">
+              Padding<output>{padding}%</output>
+            </span>
+            <input
+              aria-label="Padding"
+              type="range"
+              min="0"
+              max="50"
+              step="1"
+              value={padding}
+              style={{ "--progress": padding * 2 + "%" } as React.CSSProperties}
+              onChange={(e) => {
+                setManualPadding(true);
+                setAppearance({ ...appearance, padding: Number(e.target.value) });
+              }}
+            />
+          </label>
+          <label className="row">
+            Shadow
+            <input
+              type="checkbox"
+              role="switch"
+              checked={shadow}
+              onChange={(e) => setAppearance({ ...appearance, shadow: e.target.checked })}
+            />
+          </label>
+        </section>
+      </div>
+      <div className="privacy">
+        <LockKeyhole />
+        Your files stay on this device
+      </div>
+    </aside>
+  );
+}

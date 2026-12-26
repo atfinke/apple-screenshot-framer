@@ -1,21 +1,16 @@
-import { initializeCanvas, readPsd } from "ag-psd";
-
-import type { FrameAsset } from "./rendering";
-
-initializeCanvas((width, height) => {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  return canvas;
-});
+import type { FrameAsset, ScreenshotSize } from "./rendering";
 
 type PsdLayerLike = {
+  right?: number;
+  bottom?: number;
   name?: string;
   left?: number;
   top?: number;
   children?: PsdLayerLike[];
   imageData?: ImageData;
   mask?: {
+    right?: number;
+    bottom?: number;
     left?: number;
     top?: number;
     imageData?: ImageData;
@@ -60,28 +55,64 @@ async function loadBitmapFromBlob(blob: Blob): Promise<LoadedImage> {
   };
 }
 
-export async function parseFrameFromPsd(file: File): Promise<LoadedFrame> {
+async function readLayers(file: File, metadataOnly: boolean) {
+  const { initializeCanvas, readPsd } = await import("ag-psd");
+  initializeCanvas((width, height) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    return canvas;
+  });
+
   const psd = readPsd(await file.arrayBuffer(), {
+    skipLayerImageData: metadataOnly,
     useImageData: true,
     skipCompositeImageData: true,
     skipThumbnail: true,
     skipLinkedFilesData: true,
   });
-  const layers = flattenLayers((psd.children ?? []) as PsdLayerLike[]);
-  const screen =
+  return flattenLayers((psd.children ?? []) as PsdLayerLike[]);
+}
+
+// Inspect the mask geometry without decoding full-resolution layer pixels.
+export async function matchesScreen(file: File, size: ScreenshotSize) {
+  const layers = await readLayers(file, true);
+  const screen = findScreen(layers);
+  const hardware = findHardware(layers, true);
+  const bounds = screen?.mask ?? hardware?.mask ?? screen;
+  if (!bounds) return false;
+  return (
+    (bounds.right ?? 0) - (bounds.left ?? 0) === size.width &&
+    (bounds.bottom ?? 0) - (bounds.top ?? 0) === size.height
+  );
+}
+
+function findScreen(layers: PsdLayerLike[]) {
+  return (
     layers.find((layer) => /^screen$/i.test(layer.name ?? "")) ??
-    layers.find((layer) => /^placeholder$/i.test(layer.name ?? ""));
-  const hardware =
+    layers.find((layer) => /^placeholder$/i.test(layer.name ?? ""))
+  );
+}
+
+function findHardware(layers: PsdLayerLike[], metadataOnly = false) {
+  return (
     layers.find((layer) => /^hardware$/i.test(layer.name ?? "")) ??
     layers.find((layer) => /hardware|frame|bezel/i.test(layer.name ?? "")) ??
     // iPad/iMac/Studio Display PSDs name the hardware layer after the device —
     // fall back to any non-Screen layer that has both image data and a raster mask.
     layers.find(
       (layer) =>
-        !!layer.imageData &&
-        !!layer.mask?.imageData &&
+        (metadataOnly || !!layer.imageData) &&
+        (metadataOnly ? !!layer.mask : !!layer.mask?.imageData) &&
         !/screen|placeholder/i.test(layer.name ?? ""),
-    );
+    )
+  );
+}
+
+export async function parseFrameFromPsd(file: File): Promise<LoadedFrame> {
+  const layers = await readLayers(file, false);
+  const screen = findScreen(layers);
+  const hardware = findHardware(layers);
   const statusBar = findStatusBarLayer(layers);
 
   if (!hardware?.imageData) {

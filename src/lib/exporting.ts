@@ -61,3 +61,24 @@ function addNameSuffix(name: string, suffix: number) {
   }
   return `${name.slice(0, extensionIndex)}-${suffix}${name.slice(extensionIndex)}`;
 }
+
+export function canvasToPngBlob(canvas: HTMLCanvasElement) {
+  const { promise, resolve, reject } = Promise.withResolvers<Blob>();
+  canvas.toBlob((blob) => {
+    if (blob) {
+      resolve(blob);
+    } else {
+      reject(new Error("Canvas export failed"));
+    }
+  }, "image/png");
+  return promise;
+}
+
+export function downloadBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
